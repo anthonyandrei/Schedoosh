@@ -71,7 +71,7 @@ function CourseItem({
     >
       <GripVertical
         onPointerDown={(e) => controls.start(e)}
-        className="shrink-0 cursor-grab text-muted-foreground"
+        className="shrink-0 cursor-grab touch-none text-muted-foreground"
       />
       <Button
         variant={
@@ -103,6 +103,7 @@ function CourseItem({
         size="icon"
         className="group shrink-0 hover:bg-destructive/80"
         variant="outline"
+        aria-label={`Remove ${course.courseCode}`}
         onClick={() => handleDelete(course.courseCode)}
       >
         <X className="size-4 group-hover:text-destructive-foreground" />
@@ -147,9 +148,11 @@ export default function CourseList({
 
   const handleSwap = useCallback(
     (newCourses: Course[]) => {
+      const selected = courses[activeCourse];
+      if (selected) setActiveCourse(newCourses.indexOf(selected));
       setCourses(newCourses);
     },
-    [setCourses]
+    [courses, activeCourse, setActiveCourse, setCourses]
   );
 
   const handleUpdate = async () => {
@@ -252,7 +255,30 @@ export default function CourseList({
     }
   };
 
+  const moveActive = (offset: number) => {
+    const reordered = [...courses];
+    const [selected] = reordered.splice(activeCourse, 1);
+    reordered.splice(activeCourse + offset, 0, selected);
+    handleSwap(reordered);
+  };
+
   const courseSettingsItems: DropdownItem[] = [
+    ...(activeCourse > 0
+      ? [
+          {
+            name: `Move ${courses[activeCourse].courseCode} up`,
+            onClick: () => moveActive(-1),
+          },
+        ]
+      : []),
+    ...(activeCourse >= 0 && activeCourse < courses.length - 1
+      ? [
+          {
+            name: `Move ${courses[activeCourse].courseCode} down`,
+            onClick: () => moveActive(1),
+          },
+        ]
+      : []),
     {
       name: "Update Courses",
       onClick: handleUpdate,
@@ -291,50 +317,17 @@ export default function CourseList({
 
   const isMobile = useBetterMediaQuery("(max-width: 720px)");
 
-  if (isMobile) {
-    return (
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2">
-          <CardTitle>Course List</CardTitle>
-          <Dropdown items={courseSettingsItems} align="start" className="w-52">
-            <Button size="icon" variant="outline" disabled={isFetching}>
-              {isFetching ? (
-                <LoaderCircle className="size-4 animate-spin" />
-              ) : (
-                <Ellipsis className="size-4" />
-              )}
-            </Button>
-          </Dropdown>
-        </CardHeader>
-        <CardContent className="p-4 pt-0 pb-0">
-          <Dropdown
-            items={courseItems}
-            align="start"
-            className="dropdown-content-width-full"
-          >
-            <Button
-              className={cn(
-                "mb-4 w-full justify-between",
-                activeCourse === -1 && "text-muted-foreground"
-              )}
-              variant={activeCourse === -1 ? "default" : "outline"}
-              onClick={() => setActiveCourse(-1)}
-            >
-              {courses[activeCourse]?.courseCode ?? "No courses yet"}{" "}
-              <ChevronDown className="size-4" />
-            </Button>
-          </Dropdown>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card className="flex min-h-0 shrink grow flex-col">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+    <Card className={cn(!isMobile && "flex min-h-0 shrink grow flex-col")}>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2 min-[721px]:p-6 min-[721px]:pb-4">
         <CardTitle>Course List</CardTitle>
         <Dropdown items={courseSettingsItems} align="start" className="w-52">
-          <Button size="icon" variant="outline" disabled={isFetching}>
+          <Button
+            aria-label="Course actions"
+            size="icon"
+            variant="outline"
+            disabled={isFetching}
+          >
             {isFetching ? (
               <LoaderCircle className="size-4 animate-spin" />
             ) : (
@@ -343,45 +336,78 @@ export default function CourseList({
           </Button>
         </Dropdown>
       </CardHeader>
-      <ScrollArea className="min-h-0 grow">
-        <CardContent>
-          <Button
-            className="mb-4 w-full"
-            variant={activeCourse === -1 ? "default" : "outline"}
-            onClick={() => setActiveCourse(-1)}
+      {isMobile ? (
+        <CardContent className="p-4 pt-0 pb-0">
+          <Dropdown
+            items={[
+              {
+                name: "Group Courses",
+                Icon: Group,
+                onClick: () => setActiveCourse(-1),
+              },
+              ...courseItems,
+            ]}
+            align="start"
+            className="dropdown-content-width-full"
           >
-            <Group className="mr-2 size-4" /> Group Courses
-          </Button>
-          {courses.length !== 0 ? (
-            <Reorder.Group
-              className="row flex flex-col gap-2"
-              axis="y"
-              values={courses}
-              onReorder={handleSwap}
+            <Button
+              className={cn(
+                "mb-4 w-full justify-between",
+                !courses.length && "text-muted-foreground"
+              )}
+              variant={
+                courses.length && activeCourse === -1 ? "default" : "outline"
+              }
+              disabled={!courses.length}
             >
-              {courses.map((course, i) => (
-                <CourseItem
-                  key={course.courseCode}
-                  activeCourse={activeCourse}
-                  course={course}
-                  index={i}
-                  setActiveCourse={setActiveCourse}
-                />
-              ))}
-            </Reorder.Group>
-          ) : (
-            <div className="mt-6 flex size-full flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
-              <CircleOff />
-              None added yet.
-            </div>
-          )}
+              {courses[activeCourse]?.courseCode ??
+                (courses.length ? "Group Courses" : "No courses yet")}{" "}
+              <ChevronDown className="size-4" />
+            </Button>
+          </Dropdown>
         </CardContent>
-      </ScrollArea>
+      ) : (
+        <ScrollArea className="min-h-0 grow">
+          <CardContent>
+            <Button
+              className="mb-4 w-full"
+              variant={activeCourse === -1 ? "default" : "outline"}
+              onClick={() => setActiveCourse(-1)}
+            >
+              <Group className="mr-2 size-4" /> Group Courses
+            </Button>
+            {courses.length !== 0 ? (
+              <Reorder.Group
+                className="row flex flex-col gap-2"
+                axis="y"
+                values={courses}
+                onReorder={handleSwap}
+              >
+                {courses.map((course, i) => (
+                  <CourseItem
+                    key={course.courseCode}
+                    activeCourse={activeCourse}
+                    course={course}
+                    index={i}
+                    setActiveCourse={setActiveCourse}
+                  />
+                ))}
+              </Reorder.Group>
+            ) : (
+              <div className="mt-6 flex size-full flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
+                <CircleOff />
+                None added yet.
+              </div>
+            )}
+          </CardContent>
+        </ScrollArea>
+      )}
       <DialogWrapper
         onSubmit={() => handleReset()}
         setOpen={setOpen}
         open={open}
         title="Remove All Courses"
+        submitText="Remove all courses"
         description="Are you sure you want to remove all courses? This action cannot be reversed."
         submitVariant="destructive"
       />

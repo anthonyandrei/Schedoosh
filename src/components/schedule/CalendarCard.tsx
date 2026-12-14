@@ -99,13 +99,14 @@ const CalendarCard = ({
           currClass.course
         }`}</div>
         {isManual && (
-          <X
-            className={cn(
-              "ml-auto size-4 cursor-pointer rounded-full opacity-50 transition-all hover:bg-black/50 hover:dark:bg-black/50",
-              currClass.color
-            )}
+          <button
+            type="button"
+            aria-label={`Remove ${currClass.course} ${currClass.section} from schedule`}
+            className="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-background/20 focus-visible:outline"
             onClick={handleRemoveClass}
-          />
+          >
+            <X className="size-4" />
+          </button>
         )}
       </div>
       {cardHeight >= NO_DETAILS_BREAKPOINT && (

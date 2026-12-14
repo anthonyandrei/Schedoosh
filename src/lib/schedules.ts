@@ -112,59 +112,41 @@ export function filterGeneratedSchedules(schedules: Class[][], filter: Filter) {
   });
 }
 
-/**
- * Generates all possible combinations of a given number of courses from a list.
- *
- * @param courses - The list of courses to choose from.
- * @param pick - The number of courses to pick for each combination.
- * @returns An array of course combinations, where each combination is an array of courses.
- */
-function generateCombinations(courses: Course[], pick: number) {
-  const combinations: Course[][] = [];
-
-  if (courses.length < pick) return [courses];
-
-  const stack: { index: number; current: Course[] }[] = [
-    { index: 0, current: [] },
-  ];
-
-  while (stack.length > 0) {
-    const { index, current } = stack.pop()!;
-
-    if (current.length === pick) {
-      // We've reached the pick amount, so we add it to the combinations.
-      combinations.push([...current]);
-    } else if (index < courses.length) {
-      // Choose to keep current course.
-      stack.push({ index: index + 1, current: [...current, courses[index]] });
-
-      // Choose to skip current course.
-      stack.push({ index: index + 1, current });
-    }
+// Visit the skip branch first to preserve the existing group order.
+function* generateCombinations(
+  courses: Course[],
+  pick: number,
+  index = 0,
+  chosen: Course[] = []
+): Generator<Course[]> {
+  const needed = pick - chosen.length;
+  if (needed === 0) {
+    yield chosen;
+  } else if (courses.length - index <= needed) {
+    yield [...chosen, ...courses.slice(index)];
+  } else {
+    yield* generateCombinations(courses, pick, index + 1, chosen);
+    yield* generateCombinations(courses, pick, index + 1, [
+      ...chosen,
+      courses[index],
+    ]);
   }
-  return combinations;
 }
 
-/**
- * Computes the Cartesian product of multiple arrays.
- *
- * @template T - The type of elements in the input arrays.
- * @param  a - The arrays for which to compute the Cartesian product.
- * @returns The Cartesian product of the input arrays.
- *
- * @example
- * ```typescript
- * const result = getCartesianProduct([1, 2], ['a', 'b']);
- * // result is [[1, 'a'], [1, 'b'], [2, 'a'], [2, 'b']]
- * ```
- */
-function getCartesianProduct<T extends unknown[]>(
-  ...a: { [K in keyof T]: T[K][] }
-) {
-  return a.reduce<T[]>(
-    (b, c) => b.flatMap((d) => c.map((e) => [...d, e] as T)),
-    [[]] as unknown as T[]
-  );
+function* courseSelections(
+  groups: { courses: Course[]; pick: number }[],
+  selected: Course[],
+  index = 0
+): Generator<Course[]> {
+  if (index === groups.length) {
+    yield selected;
+    return;
+  }
+
+  const { courses, pick } = groups[index];
+  for (const choice of generateCombinations(courses, pick)) {
+    yield* courseSelections(groups, [...selected, ...choice], index + 1);
+  }
 }
 
 export function createGroupedSchedules({
@@ -181,40 +163,22 @@ export function createGroupedSchedules({
   );
   let overflow = false;
 
-  // Generates possible combinations per group
-  // Example: [SUBJ1, SUBJ2, SUBJ3] with pick 2 and [SUBJ4, SUBJ5] with pick 1
-  // will generate: [[[SUBJ1, SUBJ2], [SUBJ1, SUBJ3], [SUBJ2, SUBJ3]], [[SUBJ4], [SUBJ5]]]
-  // Dimensions: Groups -> Combinations -> Courses
-  const groupedCombinations = groups
-    .map((group) => {
-      const groupCourses = courses.filter(
-        (course) => course.group === group.name
-      );
-
-      if (groupCourses.length === 0) return [];
-
-      const combinations = generateCombinations(groupCourses, group.pick);
-      return combinations;
-    })
-    .filter((group) => group.length > 0);
-
-  // Gets the Cartesian product of the combinations
-  // Example: [[[SUBJ1, SUBJ2]], [[SUBJ4], [SUBJ5]]]
-  // will generate: [[[SUBJ1, SUBJ2], [SUBJ4]], [[SUBJ1, SUBJ2], [SUBJ5]]]
-  // Dimensions: Cartesian -> Groups -> Courses
-  const groupsCartesianProduct = getCartesianProduct(...groupedCombinations);
+  const populatedGroups = groups
+    .map(({ name, pick }) => ({
+      courses: courses.filter((course) => course.group === name),
+      pick,
+    }))
+    .filter((group) => group.courses.length && group.pick > 0);
 
   const generatedSchedules: UserSchedule[] = [];
   let generatedColors: Record<string, ColorsEnum> = {};
   const errorTally: Record<string, number> = {};
 
-  for (const cartesian of groupsCartesianProduct) {
-    const flattenedCombination = cartesian.flat();
-    const combinedCourses = [...ungroupedCourses, ...flattenedCombination].map(
-      (course) => course.classes
-    );
+  for (const selection of courseSelections(populatedGroups, ungroupedCourses)) {
+    if (!selection.length) continue;
     const { schedules, colors, error } = createSchedules(
-      combinedCourses,
+      selection.map((course) => course.classes),
+      MAX_SCHEDULES - generatedSchedules.length,
       filter
     );
 
@@ -257,6 +221,7 @@ export function createGroupedSchedules({
 
 function createSchedules(
   courses: Class[][],
+  remaining: number,
   filter?: Filter
 ): {
   schedules: UserSchedule[];
@@ -267,8 +232,7 @@ function createSchedules(
   // Key = cause, Value = number of times it happened.
   const errorTally: Record<string, number> = {};
 
-  // This will store all currently made schedules.
-  let createdScheds: Class[][] = [[]];
+  const createdScheds: Class[][] = [];
 
   if (filter) {
     courses = filterInitialData(courses, filter);
@@ -282,60 +246,49 @@ function createSchedules(
     };
   }
 
-  // First, iterate throughout all of the courses
-  for (const course of courses) {
-    // This will store the current combinations given the course and
-    // currently created schedules.
-    const newCombinations: Class[][] = [];
+  const selected: Class[] = [];
+  let rejectedByFilter = false;
 
-    // Iterate throughout all the created scheds so far.
-    for (let i = createdScheds.length - 1; i >= 0; i--) {
-      const currentSched = createdScheds[i];
-      // This flag is to indicate that at least 1 combination exists.
-      let schedExists = false;
-
-      // Check if overlap between any of the classes inside the
-      // combinations and the current course class.
-      for (const courseClass of course) {
-        const overlap = currentSched.some((schedClass) => {
-          const isOverlapping = doClassesOverlap(
-            courseClass.schedules,
-            schedClass.schedules
-          );
-
-          if (isOverlapping) {
-            errorTally[`${courseClass.course}-${schedClass.course}`] =
-              (errorTally[`${courseClass.course}-${schedClass.course}`] || 0) +
-              1;
-          }
-
-          return isOverlapping;
-        });
-
-        // If there's an overlap, we can't add it to the schedule.
-        if (overlap) continue;
-
-        // If there's no overlap, this schedule can continue as is.
-        schedExists = true;
-        newCombinations.push([...currentSched, courseClass]);
+  // Only retain accepted results. One extra valid result proves overflow.
+  function visit(index: number): boolean {
+    if (index === courses.length) {
+      if (filter && !filterGeneratedSchedules([selected], filter).length) {
+        rejectedByFilter = true;
+        return false;
       }
-
-      if (!schedExists) {
-        createdScheds.splice(i, 1);
-      }
+      createdScheds.push([...selected]);
+      return createdScheds.length > remaining;
     }
 
-    createdScheds = newCombinations;
+    const sections = courses[index];
+    // The previous breadth-first search reversed the partial schedules at each step.
+    const reverse = (courses.length - index) % 2 === 0;
+    for (let i = 0; i < sections.length; i++) {
+      const section = sections[reverse ? sections.length - 1 - i : i];
+      const conflict = selected.find((other) =>
+        doClassesOverlap(section.schedules, other.schedules)
+      );
+      if (conflict) {
+        const pair = `${section.course}-${conflict.course}`;
+        errorTally[pair] = (errorTally[pair] ?? 0) + 1;
+        continue;
+      }
+
+      selected.push(section);
+      const overflow = visit(index + 1);
+      selected.pop();
+      if (overflow) return true;
+    }
+    return false;
   }
 
-  if (filter && createdScheds.length > 0) {
-    createdScheds = filterGeneratedSchedules(createdScheds, filter);
-    if (createdScheds.length === 0)
-      return {
-        schedules: [],
-        colors: {},
-        error: "Filter: Consecutive or Max Courses",
-      };
+  visit(0);
+  if (!createdScheds.length && rejectedByFilter) {
+    return {
+      schedules: [],
+      colors: {},
+      error: "Filter: Consecutive or Max Courses",
+    };
   }
 
   if (createdScheds.length === 0) {

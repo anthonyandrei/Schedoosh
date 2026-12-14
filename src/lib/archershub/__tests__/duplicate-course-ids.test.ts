@@ -262,9 +262,7 @@ test("course-list resolution uses filter semantics returning all matching entrie
 
 test("units value of 3.0 float in fixtures parses and normalizes to number 3", async () => {
   // classSchema must define `units` as a number property
-  // @ts-expect-error -- classSchema.shape.units will exist post-fix
   assert.ok(
-    // @ts-expect-error -- classSchema.shape.units will exist post-fix
     classSchema.shape.units,
     "classSchema must have a `units` field definition"
   );
@@ -279,9 +277,7 @@ test("units value of 3.0 float in fixtures parses and normalizes to number 3", a
     for (const cls of result.course.classes) {
       // In sample-cfdata-gerizal.json, CREDITS is 3.0
       // Post-fix, Class.units must be the integer number 3
-      // @ts-expect-error -- units will exist on Class post-fix
       assert.equal(cls.units, 3, "GERIZAL 3.0 CREDITS must parse to number 3");
-      // @ts-expect-error -- units will exist on Class post-fix
       assert.equal(typeof cls.units, "number");
     }
 
@@ -295,9 +291,7 @@ test("units value of 3.0 float in fixtures parses and normalizes to number 3", a
     assert.ok(nstpResult.course.classes.length > 0);
     for (const cls of nstpResult.course.classes) {
       // In sample-cfdata-nstp101.json, CREDITS is 0.0
-      // @ts-expect-error -- units will exist on Class post-fix
       assert.equal(cls.units, 0, "NSTP101 0.0 CREDITS must parse to number 0");
-      // @ts-expect-error -- units will exist on Class post-fix
       assert.equal(typeof cls.units, "number");
     }
   } finally {
@@ -308,9 +302,7 @@ test("units value of 3.0 float in fixtures parses and normalizes to number 3", a
 
 test("SUBJECT_TYPE accepts free strings like 'Administrative / Residency' and 'Lecture' without restrictive enum validation", async () => {
   // classSchema must define `type` as a string property (not a closed enum)
-  // @ts-expect-error -- classSchema.shape.type will exist post-fix
   assert.ok(
-    // @ts-expect-error -- classSchema.shape.type will exist post-fix
     classSchema.shape.type,
     "classSchema must have a `type` field definition"
   );
@@ -324,7 +316,6 @@ test("SUBJECT_TYPE accepts free strings like 'Administrative / Residency' and 'L
     // In sample-cfdata-nstp101.json, section A52D (ID 7953) has SUBJECT_TYPE: "Administrative / Residency"
     const a52d = result.course.classes.find((c) => c.section === "A52D");
     assert.ok(a52d, "Section A52D must be present in NSTP101");
-    // @ts-expect-error -- type will exist on Class post-fix
     assert.equal(
       a52d.type,
       "Administrative / Residency",
@@ -334,7 +325,6 @@ test("SUBJECT_TYPE accepts free strings like 'Administrative / Residency' and 'L
     // Section C07B (ID 3400) has SUBJECT_TYPE: "Lecture"
     const c07b = result.course.classes.find((c) => c.section === "C07B");
     assert.ok(c07b, "Section C07B must be present in NSTP101");
-    // @ts-expect-error -- type will exist on Class post-fix
     assert.equal(c07b.type, "Lecture", "Section C07B must have type 'Lecture'");
 
     // Verify classSchema parses arbitrary free string types without throwing
@@ -366,9 +356,7 @@ test("SUBJECT_TYPE accepts free strings like 'Administrative / Residency' and 'L
 
 test("classSchema includes variant field and scraper populates it from course titles", async () => {
   // classSchema must define `variant` property
-  // @ts-expect-error -- classSchema.shape.variant will exist post-fix
   assert.ok(
-    // @ts-expect-error -- classSchema.shape.variant will exist post-fix
     classSchema.shape.variant,
     "classSchema must have a `variant` field definition"
   );
@@ -381,7 +369,6 @@ test("classSchema includes variant field and scraper populates it from course ti
 
     const c07b = result.course.classes.find((c) => c.section === "C07B");
     assert.ok(c07b);
-    // @ts-expect-error -- variant will exist on Class post-fix
     assert.ok(
       c07b.variant && typeof c07b.variant === "string",
       "Section C07B must have a variant string"
@@ -389,7 +376,6 @@ test("classSchema includes variant field and scraper populates it from course ti
 
     const a51c = result.course.classes.find((c) => c.section === "A51C");
     assert.ok(a51c);
-    // @ts-expect-error -- variant will exist on Class post-fix
     assert.ok(
       a51c.variant && typeof a51c.variant === "string",
       "Section A51C must have a variant string"

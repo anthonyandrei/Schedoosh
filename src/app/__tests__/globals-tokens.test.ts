@@ -8,7 +8,7 @@ function resolveProjectPath(relativePath: string): string {
   if (existsSync(fromCwd)) {
     return fromCwd;
   }
-  const fromDir = path.resolve(import.meta.dir, "../../..", relativePath);
+  const fromDir = path.resolve(import.meta.dirname, "../../..", relativePath);
   if (existsSync(fromDir)) {
     return fromDir;
   }

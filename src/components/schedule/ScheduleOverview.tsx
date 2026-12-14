@@ -22,8 +22,11 @@ const ScheduleOverview = ({
 }: ScheduleOverviewProps) => {
   return (
     <ScrollArea
+      viewportLabel={
+        activeSchedule.length && !noAnimations ? "Course details" : undefined
+      }
       className={cn(
-        "min-h-min w-full min-w-[300px] shrink-0 rounded-lg border bg-background lg:w-[20%]",
+        "min-h-min w-full min-w-0 shrink-0 rounded-lg border bg-background lg:w-[20%] lg:min-w-[300px]",
         className
       )}
     >

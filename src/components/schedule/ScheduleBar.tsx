@@ -54,6 +54,7 @@ export default function ScheduleBar({
       {!isManual ? (
         <div className="flex w-full max-w-full flex-row gap-2 lg:max-w-80">
           <Button
+            aria-label="Previous schedule"
             onClick={() => setActive(active - 1)}
             disabled={active <= 0}
             variant="outline"
@@ -67,7 +68,11 @@ export default function ScheduleBar({
             onValueChange={(val) => setActive(Number(val))}
             disabled={schedules.length === 0}
           >
-            <SelectTrigger className="w-full" suppressHydrationWarning>
+            <SelectTrigger
+              aria-label="Schedule"
+              className="w-full"
+              suppressHydrationWarning
+            >
               <SelectValue>
                 {activeSchedule ? schedules[active].name : "No schedules found"}
               </SelectValue>
@@ -92,6 +97,7 @@ export default function ScheduleBar({
             </SelectContent>
           </Select>
           <Button
+            aria-label="Next schedule"
             onClick={() => setActive(active + 1)}
             disabled={active >= schedules.length - 1}
             variant="outline"

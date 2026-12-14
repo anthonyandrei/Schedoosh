@@ -58,7 +58,11 @@ export default function StepsDialog({
     <Dialog {...props}>
       <DialogTrigger asChild>
         {children ?? (
-          <Button variant={triggerVariant} size="icon">
+          <Button
+            aria-label={`${title} help`}
+            variant={triggerVariant}
+            size="icon"
+          >
             <TriggerIcon className="size-5" />
           </Button>
         )}
