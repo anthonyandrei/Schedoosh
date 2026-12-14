@@ -33,7 +33,7 @@ import { Input } from "@/components/ui/input";
 import Dropdown, { DropdownItem } from "@/components/wrappers/Dropdown";
 import { useFinder } from "@/lib/archershub/connection";
 import type { Course } from "@/lib/definitions";
-import { formatProfessorName } from "@/lib/utils";
+import { formatProfessorName, formatTime } from "@/lib/utils";
 import { useGlobalStore } from "@/stores/useGlobalStore";
 import type { TermControl } from "./AcademicTermSelect";
 
@@ -233,7 +233,7 @@ const CourseInput = ({ term, setActiveCourse }: CourseInputProps) => {
                 {c.schedules.length
                   ? c.schedules.map((m) => (
                       <p key={`${m.day}-${m.start}-${m.end}`}>
-                        {m.day} {m.start}–{m.end} ·{" "}
+                        {m.day} {formatTime(m.start)}–{formatTime(m.end)} ·{" "}
                         {m.room || "Room unassigned"}
                       </p>
                     ))

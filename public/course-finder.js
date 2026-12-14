@@ -16,15 +16,27 @@
   const campus = control(/campus/i);
   const term = control(/academic.?session|session|term/i);
   const course = control(/course(?!.*finder)/i);
-  const search = Array.from(
+  const searches = Array.from(
     document.querySelectorAll("button,input[type=button],input[type=submit]")
-  ).find(
+  ).filter(
     (b) =>
       /^(search|show|view|find)( courses?| sections?| classes?| offerings?)?$/i.test(
         (b.innerText || b.value || b.title || "").trim()
       ) && b.getClientRects().length
   );
+  const search =
+    searches.length === 1
+      ? searches[0]
+      : searches.find((button) => button.form && button.form === course?.form);
+  const finderPage =
+    /course[\s_-]*finder/i.test(
+      location.pathname + location.hash + " " + document.title
+    ) ||
+    Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).some((h) =>
+      /course finder/i.test(h.innerText)
+    );
   if (
+    !finderPage ||
     location.origin !== "https://archershub.dlsu.edu.ph" ||
     !campus ||
     !term ||
@@ -151,6 +163,7 @@
   }
   // Require a fresh table body write, even when the returned text is identical.
   function load(option, variant) {
+    if (search.disabled || !option.isConnected) throw Error("layout");
     course.selectedIndex = option.index;
     course.dispatchEvent(new Event("change", { bubbles: true }));
     return new Promise((resolve, reject) => {
@@ -165,21 +178,19 @@
       const observer = new MutationObserver((records) => {
         if (!check()) return;
         if (course.selectedIndex !== option.index) return finish("changed");
-        const table = Array.from(
-          document.tables || document.querySelectorAll("table")
-        ).find(
+        const tables = Array.from(document.querySelectorAll("table")).filter(
           (t) =>
             columns(t).some((h) => /^section\b/.test(h)) &&
             t.getClientRects().length
         );
-        if (!table) return;
+        if (tables.length !== 1) return;
+        const table = tables[0];
         const body = table.tBodies[0];
         if (!body) return;
         if (
           records.some(
             (r) =>
-              r.target === body ||
-              body.contains(r.target) ||
+              (r.target === body && r.addedNodes.length > 0) ||
               Array.from(r.addedNodes).some((n) => n.contains(body))
           )
         )
@@ -188,7 +199,12 @@
           result !== body ||
           !body.rows.length ||
           search.disabled ||
-          table.getAttribute("aria-busy") === "true" ||
+          table.closest('[aria-busy="true"]') ||
+          Array.from(
+            document.querySelectorAll(
+              '[role="progressbar"],.dataTables_processing,.dt-processing'
+            )
+          ).some((el) => el.getClientRects().length) ||
           /^(loading|processing)/i.test(body.innerText.trim())
         )
           return;
@@ -203,9 +219,9 @@
       observer.observe(document.body, {
         subtree: true,
         childList: true,
-        characterData: true,
+
         attributes: true,
-        attributeFilter: ["disabled", "aria-busy"],
+        attributeFilter: ["disabled", "aria-busy", "hidden", "style", "class"],
       });
       search.click();
     });

@@ -23,7 +23,14 @@ document.cookie='session=private-test-marker'
 search.onclick=()=>{
 const option=document.querySelectorAll('select')[2].value
 if(option==='5')return
-queueMicrotask(()=>document.querySelector('tbody').innerHTML=['1','4'].includes(option)?'<tr><td>No records found</td></tr>':'<tr><td>Lab</td><td>S1'+option+'</td><td></td><td>3</td><td>[ MONDAY - 09:00 AM - 10:00 AM : Room - A ]</td><td>40/40</td><td>Limited...</td></tr>')
+const table=document.querySelector('table')
+table.setAttribute('aria-busy','true')
+const body=table.tBodies[0]
+body.innerHTML='<tr><td>No records found</td></tr>'
+setTimeout(()=>{
+body.innerHTML=['1','4'].includes(option)?'<tr><td>No records found</td></tr>':'<tr><td>Lab</td><td>S1'+option+'</td><td></td><td>3</td><td>[ MONDAY - 09:00 AM - 10:00 AM : Room - A ]</td><td>40/40</td><td>Limited...</td></tr>'
+table.setAttribute('aria-busy','false')
+},0)
 }
 </script>`,
     })

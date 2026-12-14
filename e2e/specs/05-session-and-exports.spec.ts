@@ -55,6 +55,10 @@ test("removes legacy authentication and keeps saved schedules after reload", asy
   expect(state.savedSchedules).toMatchObject([
     { name: "Monday", classes: MOCK_CCPROG1.classes },
   ]);
+  await page.getByLabel("Course Code").fill("MANUAL");
+  await page.getByRole("button", { name: "Add Course", exact: true }).click();
+  await page.getByText("Add as Custom Course", { exact: true }).click();
+  await expect(page.getByText("MANUAL", { exact: true }).first()).toBeVisible();
   await modal.activateDemoMode();
 });
 for (const action of ["reload", "close", "sign out", "reload planner"]) {

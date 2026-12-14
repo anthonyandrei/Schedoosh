@@ -39,9 +39,22 @@ function meetings(text: string) {
         .match(
           /^([a-z, /]+?)\s*-?\s*(\d{1,2}:?\d{2}\s*(?:AM|PM)?\s*[-–]\s*\d{1,2}:?\d{2}\s*(?:AM|PM)?)\s*:?(.*)$/i
         );
-      if (!match) return [];
+      if (!match) {
+        if (/^(?:TBA|N\/A|NONE|UNASSIGNED|-+)?$/i.test(part.trim())) return [];
+        throw new Error("Unreadable meeting in Course Finder.");
+      }
       const [, days, time, place] = match;
       const { start, end } = parseTimeRange(time);
+      if (
+        !/^(?:(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|[MTWHFSU])[, /]*)+$/i.test(
+          days.trim()
+        ) ||
+        start >= end ||
+        end > 2400 ||
+        start % 100 >= 60 ||
+        end % 100 >= 60
+      )
+        throw new Error("Invalid meeting in Course Finder.");
       const room = place.trim().replace(/^Room\s*-\s*/i, "");
       const isOnline = /^online$/i.test(room);
       return parseDays(days).map((day) => ({
@@ -62,7 +75,19 @@ export function fromFinder(
   rows: Row[]
 ) {
   const unique = [
-    ...new Map(rows.map((row) => [JSON.stringify(row), row])).values(),
+    ...new Map(
+      rows.map((row) => [
+        JSON.stringify([
+          row.variant,
+          row.section,
+          row.type,
+          row.units,
+          row.professor,
+          row.schedule,
+        ]),
+        row,
+      ])
+    ).values(),
   ];
   const classes = unique.map((row, index) => {
     const schedules = meetings(row.schedule);

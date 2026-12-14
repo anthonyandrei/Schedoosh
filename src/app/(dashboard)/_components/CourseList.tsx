@@ -186,7 +186,7 @@ export default function CourseList({
         if (course.isCustom || !selectedRows[code]) return;
         if (
           course.termId !== updated.termId ||
-          course.campus !== updated.campus
+          (course.campus != null && course.campus !== updated.campus)
         ) {
           delete selectedRows[code];
           return;
@@ -195,17 +195,24 @@ export default function CourseList({
           (_, index) => selectedRows[code][index]
         );
         selectedRows[code] = {};
-        updated.classes.forEach((row, index) => {
-          if (
-            selected.some(
-              (old) =>
-                old.section === row.section &&
-                old.variant === row.variant &&
-                old.type === row.type
-            )
-          )
-            selectedRows[code][index] = true;
-        });
+        for (const old of selected) {
+          const matches = updated.classes.filter(
+            (row) =>
+              old.section === row.section &&
+              old.variant === row.variant &&
+              old.type === row.type
+          );
+          const match =
+            matches.length === 1
+              ? matches[0]
+              : matches.find(
+                  (row) =>
+                    row.professor === old.professor &&
+                    JSON.stringify(row.schedules) ===
+                      JSON.stringify(old.schedules)
+                );
+          if (match) selectedRows[code][updated.classes.indexOf(match)] = true;
+        }
       });
       useGlobalStore.setState({ courses: nextCourses, selectedRows });
       toast.success("Successfully updated all courses!");

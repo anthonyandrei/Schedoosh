@@ -207,3 +207,49 @@ test("unassigned rooms and missing schedules stay unassigned", () => {
   assert.deepEqual(classes[0].schedules, []);
   assert.equal(classes[1].schedules[0].room, "");
 });
+
+test("rejects a partial schedule instead of silently losing conflicts", () => {
+  assert.throws(() =>
+    fromFinder("GEARTAP", { campus: "Manila", term: "Term 2", termId: 2 }, [
+      {
+        variant: "Arts",
+        section: "S12",
+        professor: "",
+        type: "Lab",
+        units: "3",
+        availability: "40/40",
+        remarks: "",
+        schedule: "[MONDAY - 09:00 AM - 10:00 AM] | broken meeting",
+      },
+    ])
+  );
+});
+
+test("overlapping listings update availability without merging different meetings", () => {
+  const row = {
+    variant: "Arts",
+    section: "A",
+    professor: "",
+    units: "3",
+    type: "Lecture",
+    availability: "10/30",
+    remarks: "",
+    schedule: "MONDAY - 09:00 AM - 10:00 AM",
+  };
+  const { classes } = fromFinder(
+    "GEARTAP",
+    { campus: "Manila", term: "Term 2", termId: 156 },
+    [
+      row,
+      { ...row, availability: "11/30" },
+      { ...row, schedule: "FRIDAY - 09:00 AM - 10:00 AM" },
+    ]
+  );
+  assert.deepEqual(
+    classes.map((c) => [c.enrolled, c.schedules[0].day]),
+    [
+      [11, "M"],
+      [10, "F"],
+    ]
+  );
+});
