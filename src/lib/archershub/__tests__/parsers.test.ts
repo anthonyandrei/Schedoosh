@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classSchema, courseSchema } from "../../definitions";
+import { getMockCourse } from "../demo";
+import { fromFinder } from "../finder";
+import nstp from "../fixtures/sample-cfdata-nstp101.json";
 import sampleCourseResponse from "../fixtures/sample-course-response.json";
 import {
   normalizeModality,
@@ -9,13 +12,6 @@ import {
   parseTimeRange,
   timeStringToMilitary,
 } from "../parsers";
-import {
-  clearCourseCache,
-  formatSessionCookie,
-  getMockCourse,
-  scrapeCourseFromArchersHub,
-} from "../scraper";
-import { analyzeSessionCookie } from "../validation";
 
 test("parseDays parses single and compound DLSU day codes correctly", () => {
   assert.deepEqual(parseDays("M"), ["M"]);
@@ -119,19 +115,6 @@ test("parseArchersHubJson parses sample-course-response.json into valid Class ob
   assert.equal(geethic.schedules[0].end, 1230);
 });
 
-test("formatSessionCookie formats raw strings or headers properly", () => {
-  assert.equal(formatSessionCookie(""), "");
-  assert.equal(
-    formatSessionCookie("connect.sid=s%3A123; path=/"),
-    "connect.sid=s%3A123; path=/"
-  );
-  // A raw token with no "=" pairs cannot be turned into a real ArchersHub
-  // cookie header by guessing names — the portal does not use any of
-  // "ArchersHubAuth", "token", ".AspNetCore.Cookies", etc. Best effort is
-  // to pass it through unchanged rather than fabricate cookie names.
-  assert.equal(formatSessionCookie("abc123token"), "abc123token");
-});
-
 test("getMockCourse generates valid schema-compliant courses", () => {
   const course = getMockCourse("CCPROG1");
   assert.equal(course.courseCode, "CCPROG1");
@@ -149,138 +132,78 @@ test("getMockCourse generates valid schema-compliant courses", () => {
   assert.doesNotThrow(() => courseSchema.parse(gerizalMock));
 });
 
-test("scrapeCourseFromArchersHub works in mock/demo mode for CCPROG1 and GERIZAL", async () => {
-  const result = await scrapeCourseFromArchersHub("CCPROG1", "MOCK_SESSION");
-  assert.ok(result.course);
-  assert.equal(result.course.courseCode, "CCPROG1");
-  assert.equal(result.course.classes.length, 2);
-  assert.doesNotThrow(() => courseSchema.parse(result.course));
-
-  // Test lowercase input normalization e.g. "gerizal"
-  const gerizalResult = await scrapeCourseFromArchersHub(
-    "gerizal",
-    "MOCK_SESSION"
-  );
-  assert.ok(gerizalResult.course);
-  assert.equal(gerizalResult.course.courseCode, "GERIZAL");
-  assert.ok(gerizalResult.course.classes.length > 0);
-  assert.doesNotThrow(() => courseSchema.parse(gerizalResult.course));
-});
-
-test("scrapeCourseFromArchersHub isolates mock cache from live requests", async () => {
-  clearCourseCache();
-
-  // 1. Fetch in mock mode - should populate mock cache
-  const mockResult1 = await scrapeCourseFromArchersHub(
+test("Course Finder keeps blank teachers, weekly meetings and rooms", () => {
+  const course = fromFinder(
     "GERIZAL",
-    "MOCK_SESSION"
+    { campus: "Manila", term: "Term 2", termId: 2 },
+    [
+      {
+        variant: "Rizal",
+        section: "S11",
+        professor: "",
+        units: "3",
+        type: "Lab",
+        availability: "40/40",
+        remarks: "",
+        schedule:
+          "[Friday - 07:30 AM - 09:00 AM  : Room - A] | [Friday - 07:30 AM - 09:00 AM  : Room - B] | [Monday - 10:00 AM - 11:00 AM  : ONLINE]",
+      },
+    ]
   );
-  assert.equal(mockResult1.isCached, false);
-  assert.equal(mockResult1.course.courseCode, "GERIZAL");
-
-  // 2. Fetch again in mock mode - should hit mock cache
-  const mockResult2 = await scrapeCourseFromArchersHub(
-    "GERIZAL",
-    "MOCK_SESSION"
-  );
-  assert.equal(mockResult2.isCached, true);
-
-  // 3. Attempt live request with real-format cookie - should NOT return the mock cache
-  // In test environment without network/credentials, this will attempt live network fetch
-  // and fail with auth/network error rather than returning cached mock data with isCached: true
-  let hitMockCache = false;
-  try {
-    const liveResult = await scrapeCourseFromArchersHub(
-      "GERIZAL",
-      "valid_looking_live_token_xyz",
-      { timeoutMs: 300, maxRetries: 0 }
-    );
-
-    // If by some chance liveResult succeeded, ensure it was not the mock cache
-    if (liveResult.isCached) {
-      hitMockCache = true;
-    }
-  } catch (_err) {
-    // Expected behavior: live request does not hit the mock cache and attempts network call
-    hitMockCache = false;
-  }
-
-  assert.equal(
-    hitMockCache,
-    false,
-    "Live request must not return mock cached course"
+  const c = course.classes[0];
+  assert.equal(c.professor, "");
+  assert.equal(c.modality, "HYBRID");
+  assert.equal(c.enrolled, 40);
+  assert.deepEqual(
+    c.schedules.map((s) => [s.day, s.room, s.date, s.start]),
+    [
+      ["F", "A, B", "", 730],
+      ["M", "Online", "", 1000],
+    ]
   );
 });
 
-test("clearCourseCache clears all stored cache entries", async () => {
-  clearCourseCache();
-
-  const res1 = await scrapeCourseFromArchersHub("CCPROG1", "MOCK_SESSION");
-  assert.equal(res1.isCached, false);
-
-  const res2 = await scrapeCourseFromArchersHub("CCPROG1", "MOCK_SESSION");
-  assert.equal(res2.isCached, true);
-
-  clearCourseCache();
-
-  const res3 = await scrapeCourseFromArchersHub("CCPROG1", "MOCK_SESSION");
-  assert.equal(res3.isCached, false);
+test("same-code listings keep all six NSTP sections, including zero-unit classes", () => {
+  const rows = Object.values(nstp)
+    .flat()
+    .map((r) => ({
+      variant: r.SUBJECT_NAME.slice(10),
+      section: r.SECTION_NAME,
+      professor: r.MAIN_TEACHER,
+      units: String(r.CREDITS),
+      type: r.SUBJECT_TYPE,
+      availability: `${r.ENLISTED}/${r.CAPACITY}`,
+      remarks: r.SECTION_REMARK,
+      schedule: r.SCHEDULE,
+    }));
+  const { classes } = fromFinder(
+    "NSTP101",
+    { campus: "Manila", term: "Term 1", termId: 155 },
+    [...rows, rows[0]]
+  );
+  assert.deepEqual(
+    classes.map((c) => c.section),
+    ["C07B", "C08A", "A51C", "A52D", "S50A", "S50B"]
+  );
+  assert.equal(classes[0].units, 0);
+  assert.equal(classes[0].schedules[0].day, "S");
 });
-
-test("analyzeSessionCookie identifies affinity-only cookies and distinguishes authentic credentials", () => {
-  // Affinity only
-  const affinityCookie =
-    "ApplicationGatewayAffinityCORS=efbd9facb6f6e984a572d91915bfa51a; ApplicationGatewayAffinity=efbd9facb6f6e984a572d91915bfa51a";
-  const analysisAffinity = analyzeSessionCookie(affinityCookie);
-  assert.equal(analysisAffinity.isValid, false);
-  assert.equal(analysisAffinity.isAffinityOnly, true);
-  assert.equal(analysisAffinity.hasAuthToken, false);
-  assert.ok(
-    analysisAffinity.warningMessage?.includes("ApplicationGatewayAffinity")
+test("unassigned rooms and missing schedules stay unassigned", () => {
+  const row = {
+    variant: "Art",
+    section: "A",
+    professor: "",
+    units: "3",
+    type: "Lab",
+    availability: "10/30",
+    remarks: "",
+    schedule: "",
+  };
+  const { classes } = fromFinder(
+    "GEARTAP",
+    { campus: "Manila", term: "Term 2", termId: 156 },
+    [row, { ...row, section: "B", schedule: "[MONDAY - 07:30 AM - 09:00 AM]" }]
   );
-
-  // NOTE: a cookie carrying anti-forgery/gateway names alongside an
-  // unrecognized identity cookie (e.g. __Secure-SID) is NOT assumed to be
-  // pre-login here. The site's real auth cookie is HttpOnly, so its name
-  // was never actually observed — name-based rejection of unknown cookies
-  // was the root cause of a false "Pre-Login Cookie Detected" rejection on
-  // a genuine, logged-in session. See validation.regression.test.ts and
-  // session-probe.test.ts for the live-verified contract.
-
-  // Empty string
-  const analysisEmpty = analyzeSessionCookie("");
-  assert.equal(analysisEmpty.isValid, false);
-  assert.equal(analysisEmpty.isAffinityOnly, false);
-
-  // Demo / Mock Mode
-  const analysisMock = analyzeSessionCookie("MOCK_SESSION");
-  assert.equal(analysisMock.isValid, true);
-  assert.equal(analysisMock.isMock, true);
-
-  const analysisDemo = analyzeSessionCookie("DEMO");
-  assert.equal(analysisDemo.isValid, true);
-  assert.equal(analysisDemo.isMock, true);
-
-  // Full cookie string with ASP.NET session + Application Gateway
-  const fullCookie =
-    "ApplicationGatewayAffinityCORS=efbd9facb6f6e984a572d91915bfa51a; ApplicationGatewayAffinity=efbd9facb6f6e984a572d91915bfa51a; .AspNetCore.Cookies=CfDJ8N5...";
-  const analysisFull = analyzeSessionCookie(fullCookie);
-  assert.equal(analysisFull.isValid, true);
-  assert.equal(analysisFull.isAffinityOnly, false);
-  assert.equal(analysisFull.hasAuthToken, true);
-
-  // Cookie string with __Secure-SID
-  const secureSidCookie =
-    "ApplicationGatewayAffinity=efbd9facb6f6e984a572d91915bfa51a; __Secure-SID=3huocv4ar3zyymsvzfphqhs2";
-  const analysisSecureSid = analyzeSessionCookie(secureSidCookie);
-  assert.equal(analysisSecureSid.isValid, true);
-  assert.equal(analysisSecureSid.isAffinityOnly, false);
-  assert.equal(analysisSecureSid.hasAuthToken, true);
-
-  // Raw token string
-  const analysisRaw = analyzeSessionCookie(
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
-  );
-  assert.equal(analysisRaw.isValid, true);
-  assert.equal(analysisRaw.hasAuthToken, true);
+  assert.deepEqual(classes[0].schedules, []);
+  assert.equal(classes[1].schedules[0].room, "");
 });

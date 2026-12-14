@@ -35,6 +35,7 @@ export const courseGroupSchema = z.object({
 });
 
 export const courseSchema = z.object({
+  campus: z.string().optional(),
   termId: z.number().optional(),
   termName: z.string().optional(),
   courseCode: z.string(),

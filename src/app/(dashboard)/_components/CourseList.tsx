@@ -16,7 +16,6 @@ import {
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
-import { fetchMultipleCourses } from "@/actions/course";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +23,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import Dropdown, { DropdownItem } from "@/components/wrappers/Dropdown";
 import DialogWrapper from "@/components/wrappers/GenericDialog";
 import useBetterMediaQuery from "@/hooks/useBetterMediaQuery";
+import { useFinder } from "@/lib/archershub/connection";
 import { Course } from "@/lib/definitions";
 import { cn } from "@/lib/utils";
 import { useGlobalStore } from "@/stores/useGlobalStore";
@@ -125,8 +125,6 @@ export default function CourseList({
   const {
     courses,
     setCourses,
-    sessionCookie,
-    isAuthenticated,
     setSessionModalOpen,
     resetSelectedRows,
     resetColumnFilters,
@@ -135,8 +133,6 @@ export default function CourseList({
       courses: state.courses,
       setCourses: state.setCourses,
       removeCourse: state.removeCourse,
-      sessionCookie: state.sessionCookie,
-      isAuthenticated: state.isAuthenticated,
       setSessionModalOpen: state.setSessionModalOpen,
       resetSelectedRows: state.resetSelectedRows,
       resetColumnFilters: state.resetColumnFilters,
@@ -155,8 +151,9 @@ export default function CourseList({
     [courses, activeCourse, setActiveCourse, setCourses]
   );
 
+  const { connection } = term;
   const handleUpdate = async () => {
-    if (!isAuthenticated && !sessionCookie) {
+    if (!connection) {
       toast.error("You haven't connected ArchersHub yet!", {
         description:
           "Connect your ArchersHub session using the button at the top right.",
@@ -165,91 +162,58 @@ export default function CourseList({
       return;
     }
 
-    if (term.error) {
-      toast.error(term.error);
-      if (term.authExpired) setSessionModalOpen(true);
-      return;
-    }
     setIsFetching(true);
     try {
-      const { data, error, authExpired, cloudflareBlocked, termChanged } =
-        await fetchMultipleCourses(
-          courses.filter((course) => !course.isCustom),
-          sessionCookie,
-          term.options
-        );
-
+      const nextCourses: Course[] = [];
+      for (const course of courses) {
+        if (course.isCustom) {
+          nextCourses.push(course);
+          continue;
+        }
+        const snapshot = await connection.lookup(course.courseCode);
+        nextCourses.push({ ...snapshot, group: course.group });
+      }
       const latest = useGlobalStore.getState();
       if (
-        latest.sessionCookie !== sessionCookie ||
-        latest.termId !== term.termId ||
-        latest.courses !== courses
-      ) {
-        toast.info("The course list or session changed. Try again.");
-        return;
-      }
-      if (termChanged) {
-        term.reload();
-        toast.error(error);
-        return;
-      }
-
-      if (authExpired) {
-        toast.error("ArchersHub Session Expired", {
-          description:
-            error || "Please reconnect your session cookie to update courses.",
-          duration: 6000,
-        });
-        setSessionModalOpen(true);
-        return;
-      }
-
-      if (cloudflareBlocked) {
-        toast.error("ArchersHub Bot Protection Active", {
-          description:
-            "ArchersHub Cloudflare protection blocked direct scraping. You can activate Demo Mode or edit courses manually.",
-          duration: 7000,
-        });
-        return;
-      }
-
-      if (!data || error) {
-        toast.error(error || "Could not update courses.", {
-          description: "Your existing courses are unchanged.",
-        });
-        return;
-      }
-
-      if (data.some((course) => course.classes.length === 0)) {
-        toast.error("Oops... Some of the courses don't have any classes.", {
-          description:
-            "ArchersHub may be updating or some courses have no scheduled classes yet.",
-        });
-      } else {
-        const updated = new Map(
-          data.map((course) => [course.courseCode, course])
-        );
-        const nextCourses = courses.map(
-          (course) => updated.get(course.courseCode) ?? course
-        );
-        const selectedRows = { ...latest.selectedRows };
-        for (const course of courses) {
-          const replacement = updated.get(course.courseCode);
-          if (replacement && replacement.termId !== course.termId) {
-            delete selectedRows[course.courseCode];
-          }
+        latest.courses !== courses ||
+        connection !== useFinder.getState().connection
+      )
+        return toast.info("The course list or connection changed. Try again.");
+      const selectedRows = { ...latest.selectedRows };
+      courses.forEach((course, i) => {
+        const code = course.courseCode;
+        const updated = nextCourses[i];
+        if (course.isCustom || !selectedRows[code]) return;
+        if (
+          course.termId !== updated.termId ||
+          course.campus !== updated.campus
+        ) {
+          delete selectedRows[code];
+          return;
         }
-        useGlobalStore.setState({ courses: nextCourses, selectedRows });
-
-        toast.success("Successfully updated all courses!", {
-          description: "Your courses now display updated ArchersHub data.",
+        const selected = course.classes.filter(
+          (_, index) => selectedRows[code][index]
+        );
+        selectedRows[code] = {};
+        updated.classes.forEach((row, index) => {
+          if (
+            selected.some(
+              (old) =>
+                old.section === row.section &&
+                old.variant === row.variant &&
+                old.type === row.type
+            )
+          )
+            selectedRows[code][index] = true;
         });
-      }
-    } catch (_error) {
-      toast.error("Something went wrong while fetching...", {
-        description:
-          "The server is facing some issues right now, try again in a bit.",
       });
+      useGlobalStore.setState({ courses: nextCourses, selectedRows });
+      toast.success("Successfully updated all courses!");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not update courses.",
+        { description: "Your existing courses are unchanged." }
+      );
     } finally {
       setIsFetching(false);
     }

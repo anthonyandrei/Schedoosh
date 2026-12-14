@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { connectFinder } from "@/lib/archershub/connection";
 import { cn } from "@/lib/utils";
 import SchedooshLogo from "../SchedooshLogo";
 import {
@@ -57,6 +59,16 @@ const navigationItems: NavItem[] = [
 ];
 
 export default function NavigationBar() {
+  useEffect(() => {
+    let close: (() => void) | undefined;
+    const start = setTimeout(() => {
+      close = connectFinder();
+    }, 0);
+    return () => {
+      clearTimeout(start);
+      close?.();
+    };
+  }, []);
   const pathName = usePathname();
 
   const normalButton = cn(

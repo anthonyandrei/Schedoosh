@@ -31,12 +31,12 @@ export default function HelpDialog() {
     {
       title: "Connect ArchersHub",
       description:
-        "Click the ArchersHub button on the top-right corner to connect your session token using the 1-click DevTools console helper.",
+        "Save the bookmark from Connect ArchersHub. Select a campus and term in Course Finder, click the bookmark and keep both tabs open.",
     },
     {
       title: "Add Courses",
       description:
-        "Go to the 'Courses' tab, type your course code (e.g., CCPROG1), and click 'Add Course'. Repeat for all your desired courses.",
+        "Go to the 'Courses' tab, type your course code (e.g., CCPROG1), and click 'Add Course'. Review the sections and choose Add to planner.",
     },
     {
       title: "Select Classes",
