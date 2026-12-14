@@ -7,14 +7,21 @@ import { cn } from "@/lib/utils";
 
 const ScrollArea = React.forwardRef<
   React.ElementRef<typeof ScrollAreaPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root> & {
+    viewportLabel?: string;
+  }
+>(({ className, children, viewportLabel, ...props }, ref) => (
   <ScrollAreaPrimitive.Root
     ref={ref}
     className={cn("relative overflow-hidden", className)}
     {...props}
   >
-    <ScrollAreaPrimitive.Viewport className="[&>div]:!block h-full w-full rounded-[inherit]">
+    <ScrollAreaPrimitive.Viewport
+      role={viewportLabel ? "region" : undefined}
+      aria-label={viewportLabel}
+      tabIndex={viewportLabel ? 0 : undefined}
+      className="[&>div]:!block h-full w-full rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
       {children}
     </ScrollAreaPrimitive.Viewport>
     <ScrollBar />

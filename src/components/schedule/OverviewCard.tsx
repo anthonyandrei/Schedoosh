@@ -129,7 +129,7 @@ export default function OverviewCard({
             {classData.section}
           </div>
           {classData.course}
-          <span className="ml-auto font-medium text-sm opacity-50">
+          <span className="ml-auto font-medium text-sm">
             {classData.type || "—"} ·{" "}
             {classData.units !== undefined && classData.units !== null
               ? String(Number(classData.units))

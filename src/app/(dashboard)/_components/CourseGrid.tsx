@@ -6,7 +6,13 @@ import {
   useDraggable,
   useDroppable,
 } from "@dnd-kit/core";
-import { Check, MousePointerClick, SquareMousePointer, X } from "lucide-react";
+import {
+  Check,
+  GripVertical,
+  MousePointerClick,
+  SquareMousePointer,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
@@ -33,28 +39,47 @@ function CourseItem({ course, removeCourse }: CourseItemProps) {
     id: course.courseCode,
   });
 
+  const groups = useGlobalStore((state) => state.courseGroups);
+  const move = useGlobalStore((state) => state.moveCourseToGroup);
+  const destinations = [
+    "Ungrouped",
+    "Disabled",
+    ...groups.map((group) => group.name),
+  ].filter((name) => name !== (course.group || "Ungrouped"));
+
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      className={buttonVariants({
-        variant: "outline",
-        className: cn(
-          "fade-out-0 animate-out cursor-grab justify-between",
-          isDragging && "opacity-30"
-        ),
-      })}
+      className={cn(
+        "flex items-center rounded-md border bg-background",
+        isDragging && "opacity-30"
+      )}
     >
-      <span>{course.courseCode}</span>
-      <div
-        className="group flex size-6 cursor-pointer select-none items-center justify-center rounded-lg opacity-40 transition-colors hover:bg-destructive hover:text-destructive-foreground hover:opacity-100"
-        onPointerDown={() => {
-          removeCourse(course.courseCode);
-        }}
+      <button
+        type="button"
+        {...listeners}
+        {...attributes}
+        className="flex h-10 min-w-0 flex-1 cursor-grab touch-none items-center gap-1 px-2 text-sm"
       >
-        <X className="size-3" strokeWidth={3} />
-      </div>
+        <GripVertical className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate">{course.courseCode}</span>
+      </button>
+      <Dropdown
+        title={`Move ${course.courseCode} to`}
+        items={destinations.map((name) => ({
+          name,
+          onClick: () => move(name, course.courseCode),
+        }))}
+      />
+      <Button
+        aria-label={`Remove ${course.courseCode}`}
+        size="icon"
+        variant="ghost"
+        className="shrink-0 hover:bg-destructive hover:text-destructive-foreground"
+        onClick={() => removeCourse(course.courseCode)}
+      >
+        <X className="size-4" />
+      </Button>
     </div>
   );
 }
@@ -164,7 +189,7 @@ function CourseGroup({
 
   return (
     <Card
-      className={`flex min-h-[300px] w-full flex-col gap-4 p-4 ${
+      className={`flex min-h-36 w-full flex-col gap-4 p-4 sm:min-h-[300px] ${
         isOver ? "animate-border-pulse border-primary" : ""
       }`}
       ref={setNodeRef}
@@ -183,6 +208,7 @@ function CourseGroup({
               }}
             />
             <Button
+              aria-label="Save group name"
               onClick={handleTitleEdit}
               variant="outline"
               size="icon"
@@ -235,6 +261,7 @@ function CourseGroup({
               pattern="\d*"
             />
             <Button
+              aria-label="Save number of picks"
               onClick={handlePickEdit}
               variant="outline"
               size="icon"
@@ -293,7 +320,10 @@ export default function CourseGrid() {
   const handleDragEnd = (e: DragEndEvent) => {
     const { active, over } = e;
 
-    if (!over) return;
+    if (!over) {
+      setActiveId(null);
+      return;
+    }
 
     const courseName = active.id as string;
     const newGroupName = over.id as string;
@@ -321,7 +351,7 @@ export default function CourseGrid() {
         <MousePointerClick strokeWidth={1} size={80} />
         <span className="flex flex-col gap-1">
           <span className="font-bold text-xl">No courses yet...</span>
-          <span className="w-80">{`Add courses on the left. Don't forget to connect ArchersHub at the top right too!`}</span>
+          <span className="max-w-80">{`Use Add Course to get started.`}</span>
         </span>
       </Card>
     );
@@ -335,13 +365,17 @@ export default function CourseGrid() {
           <GroupHelp />
         </div>
         <p className="text-muted-foreground">
-          Create groups and choose how many to subjects to pick from each group!
-          To start, drag and drop to move the courses.
+          Choose how many courses to take from each group. Drag a course or use
+          its menu to move it.
         </p>
       </div>
       <ScrollArea>
-        <div className="grid w-full grid-cols-3 gap-4 2xl:grid-cols-4">
-          <DndContext onDragEnd={handleDragEnd} onDragStart={handleDragStart}>
+        <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <DndContext
+            onDragCancel={() => setActiveId(null)}
+            onDragEnd={handleDragEnd}
+            onDragStart={handleDragStart}
+          >
             <CourseGroup
               groupName="Disabled"
               pick={0}

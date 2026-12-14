@@ -26,7 +26,7 @@ export default function ResponsiveButton({
       {...props}
     >
       {Icon && <Icon className="size-5 shrink-0" suppressHydrationWarning />}
-      <span className="visible xl:hidden">{children}</span>
+      <span className="xl:sr-only">{children}</span>
     </Button>
   );
 }

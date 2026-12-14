@@ -84,6 +84,7 @@ const Calendar = ({
         <div className="inline-flex w-full items-center gap-4 border border-border px-4 py-1">
           <span className="text-nowrap font-semibold text-xs">Zoom</span>
           <Slider
+            aria-label="Calendar zoom"
             min={36}
             max={100}
             value={[cellSize]}
@@ -103,7 +104,12 @@ const Calendar = ({
           </Button>
         </div>
       )}
-      <div className="flex flex-col overflow-x-auto">
+      <div
+        role={noAnimations ? undefined : "region"}
+        aria-label={noAnimations ? undefined : "Calendar days"}
+        tabIndex={noAnimations ? undefined : 0}
+        className="flex flex-col overflow-x-auto focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
         {/* Day Indicator Row */}
         <div className="flex w-max flex-row border-b bg-primary/90 py-1 text-primary-foreground lg:w-full dark:border-muted dark:bg-secondary/40 dark:text-secondary-foreground">
           <div className="ml-2 w-[50px] shrink-0" />
@@ -116,7 +122,10 @@ const Calendar = ({
           <div className={headerStyle}>SATURDAY</div>
         </div>
         {/* Scrollable Container */}
-        <ScrollArea className="max-h-[300px] w-max overflow-y-auto lg:max-h-full lg:w-full">
+        <ScrollArea
+          viewportLabel={noAnimations ? undefined : "Calendar hours"}
+          className="h-[300px] w-max lg:h-auto lg:max-h-full lg:w-full"
+        >
           {/* Calendar Content */}
           <div className="flex h-max w-full flex-row" {...listeners}>
             {/* Time Column */}
@@ -130,7 +139,7 @@ const Calendar = ({
                   }}
                 >
                   {" "}
-                  <span className="relative top-[3px] w-7 text-nowrap pr-2 text-right text-gray-500 text-xs">
+                  <span className="relative top-[3px] w-7 text-nowrap pr-2 text-right text-muted-foreground text-xs">
                     {index + 7 > 12 ? index - 5 : index + 7}{" "}
                     {index + 7 >= 12 ? "PM" : "AM"}
                   </span>

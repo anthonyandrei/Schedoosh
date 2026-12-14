@@ -70,23 +70,25 @@ export default function CreateGroupDialog({
   return (
     <DialogWrapper
       trigger={
-        <div
+        <button
+          type="button"
           className={cn(
-            "flex h-[300px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-primary/30 border-dashed p-4 text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary",
+            "flex h-36 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-primary/30 border-dashed p-4 text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary sm:h-[300px]",
             isOver && "animate-border-pulse border-primary"
           )}
           ref={setNodeRef}
         >
           <PlusSquare className="size-8" strokeWidth={1.75} />
-          <span className="w-44 text-center">
-            Drag or Click here to Create New Group
-          </span>
-        </div>
+          <span className="max-w-44 text-center">Create New Group</span>
+        </button>
       }
       title="Create New Group"
       description="Add a new group to organize your courses."
       open={open}
-      setOpen={onOpenChange}
+      setOpen={(next) => {
+        if (!next) setActiveId(null);
+        onOpenChange(next);
+      }}
     >
       <form onSubmit={handleCreateGroup} className="flex flex-col gap-4">
         <Input
@@ -102,6 +104,7 @@ export default function CreateGroupDialog({
             variant="outline"
             onClick={() => {
               setGroupName("");
+              setActiveId(null);
               onOpenChange(false);
             }}
           >

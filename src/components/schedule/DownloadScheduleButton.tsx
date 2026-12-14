@@ -384,7 +384,7 @@ function DownloadDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
-      <div className="relative">
+      <div className="relative" inert>
         <Wallpaper
           ref={ref}
           imageUrl={imageUrl}
