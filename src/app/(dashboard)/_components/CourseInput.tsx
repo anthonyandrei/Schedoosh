@@ -27,6 +27,7 @@ import {
 import { Input } from "@/components/ui/input";
 import Dropdown, { DropdownItem } from "@/components/wrappers/Dropdown";
 import { useGlobalStore } from "@/stores/useGlobalStore";
+import type { TermControl } from "./AcademicTermSelect";
 
 const formSchema = z.object({
   courseCode: z
@@ -37,10 +38,11 @@ const formSchema = z.object({
 });
 
 interface CourseInputProps {
+  term: TermControl;
   setActiveCourse: (index: number) => void;
 }
 
-const CourseInput = ({ setActiveCourse }: CourseInputProps) => {
+const CourseInput = ({ term, setActiveCourse }: CourseInputProps) => {
   const {
     sessionCookie,
     isAuthenticated,
@@ -78,6 +80,15 @@ const CourseInput = ({ setActiveCourse }: CourseInputProps) => {
       return;
     }
 
+    if (term.error) {
+      toast.error(term.error);
+      if (term.authExpired) setSessionModalOpen(true);
+      return;
+    }
+    if (term.outdated) {
+      toast.error("Update existing courses to the selected term first.");
+      return;
+    }
     if (courses.some((course) => course.courseCode === courseCode)) {
       toast.error("Duplicate Course Code Detected", {
         description:
@@ -87,10 +98,23 @@ const CourseInput = ({ setActiveCourse }: CourseInputProps) => {
     }
 
     try {
-      const { data, error, authExpired, cloudflareBlocked } = await fetchCourse(
-        courseCode,
-        sessionCookie
-      );
+      const { data, error, authExpired, cloudflareBlocked, termChanged } =
+        await fetchCourse(courseCode, sessionCookie, term.options);
+
+      const latest = useGlobalStore.getState();
+      if (
+        latest.sessionCookie !== sessionCookie ||
+        latest.termId !== term.termId ||
+        latest.courses !== courses
+      ) {
+        toast.info("The course list or session changed. Try again.");
+        return;
+      }
+      if (termChanged) {
+        term.reload();
+        toast.error(error);
+        return;
+      }
 
       if (authExpired) {
         toast.error("ArchersHub Session Expired", {

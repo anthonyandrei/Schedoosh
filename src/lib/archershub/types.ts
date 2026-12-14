@@ -1,4 +1,5 @@
 import { Course } from "../definitions";
+import type { TermSelection } from "./terms";
 
 export * from "./validation";
 
@@ -171,7 +172,7 @@ export interface RawArchersHubCFData {
 }
 
 // Scraper Configuration Options
-export interface ArchersHubScraperOptions {
+export interface ArchersHubScraperOptions extends TermSelection {
   mock?: boolean;
   timeoutMs?: number;
   maxRetries?: number;

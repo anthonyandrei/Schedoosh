@@ -2,9 +2,12 @@
 
 import {
   clearCourseCache,
+  loadAcademicTerms,
   scrapeCourseFromArchersHub,
   scrapeMultipleCoursesFromArchersHub,
+  TermSelectionError,
 } from "../lib/archershub/scraper";
+import type { AcademicTerm, TermSelection } from "../lib/archershub/terms";
 import {
   ArchersHubAuthError,
   ArchersHubCloudflareError,
@@ -24,6 +27,7 @@ export interface ValidateSessionResult {
 }
 
 export interface FetchCourseResult {
+  termChanged?: boolean;
   data?: {
     newCourse: Course;
     isCached: boolean;
@@ -34,16 +38,44 @@ export interface FetchCourseResult {
 }
 
 export interface FetchMultipleCoursesResult {
+  termChanged?: boolean;
   data?: Course[];
   error?: string;
   authExpired?: boolean;
   cloudflareBlocked?: boolean;
 }
 
+export async function fetchAcademicTerms(sessionCookie: string): Promise<{
+  terms?: AcademicTerm[];
+  error?: string;
+  authExpired?: boolean;
+  demo?: boolean;
+}> {
+  if (
+    sessionCookie === "DEMO" ||
+    sessionCookie === "MOCK_SESSION" ||
+    process.env.ARCHERSHUB_MOCK_MODE === "true"
+  )
+    return { demo: true };
+  try {
+    const terms = await loadAcademicTerms(sessionCookie);
+    return terms.length
+      ? { terms }
+      : { error: "ArchersHub returned no academic terms." };
+  } catch (error) {
+    if (error instanceof ArchersHubAuthError)
+      return {
+        authExpired: true,
+        error: "Reconnect ArchersHub to load terms.",
+      };
+    return { error: "Could not load academic terms from ArchersHub." };
+  }
+}
+
 export async function fetchCourse(
   courseCode: string,
   sessionCookie: string,
-  options?: { mock?: boolean }
+  options?: TermSelection & { mock?: boolean }
 ): Promise<FetchCourseResult> {
   try {
     const { course, isCached } = await scrapeCourseFromArchersHub(
@@ -59,6 +91,8 @@ export async function fetchCourse(
       },
     };
   } catch (error) {
+    if (error instanceof TermSelectionError)
+      return { error: error.message, termChanged: true };
     if (error instanceof ArchersHubAuthError) {
       return {
         error: error.message,
@@ -98,7 +132,7 @@ export async function fetchCourse(
 export async function fetchMultipleCourses(
   courses: Course[],
   sessionCookie: string,
-  options?: { mock?: boolean }
+  options?: TermSelection & { mock?: boolean }
 ): Promise<FetchMultipleCoursesResult> {
   const courseCodes = courses.map((course) => course.courseCode);
 
@@ -110,21 +144,15 @@ export async function fetchMultipleCourses(
         options
       );
 
-    const updatedCourses = courses.map((original) => {
-      const updated = fetchedCourses.find(
-        (f) => f.courseCode.toUpperCase() === original.courseCode.toUpperCase()
-      );
-      if (updated && updated.classes.length > 0) {
-        return updated;
-      }
-      return {
-        ...original,
-        lastFetched: new Date(),
-      };
-    });
-
-    return { data: updatedCourses };
+    return {
+      data: fetchedCourses.map((course, index) => ({
+        ...course,
+        group: courses[index].group,
+      })),
+    };
   } catch (error) {
+    if (error instanceof TermSelectionError)
+      return { error: error.message, termChanged: true };
     if (error instanceof ArchersHubAuthError) {
       return {
         error: error.message,
