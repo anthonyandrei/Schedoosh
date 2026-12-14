@@ -8,6 +8,7 @@ import {
   parseDays,
   timeStringToMilitary,
 } from "./parsers";
+import { parseTerms, resolveTerm } from "./terms";
 import {
   ARCHERSHUB_ENDPOINTS,
   ArchersHubAuthError,
@@ -18,7 +19,6 @@ import {
   ArchersHubScrapeResult,
   ArchersHubScraperOptions,
   DEFAULT_HEADERS,
-  RawArchersHubAcademicSession,
   RawArchersHubCampus,
   RawArchersHubCFData,
   RawArchersHubCourseListItem,
@@ -155,6 +155,90 @@ export function getMockCourse(courseCode: string): Course {
   return buildCourseObject(upper, mockClasses, false);
 }
 
+function createCourseFinderClient(
+  cookieHeader: string,
+  signal: AbortSignal,
+  query: string
+) {
+  return async (url: string, body?: string) => {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        ...DEFAULT_HEADERS,
+        Cookie: cookieHeader,
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body,
+      signal,
+    });
+
+    if (res.status === 401) {
+      throw new ArchersHubAuthError(
+        "ArchersHub session token is invalid or expired. Please re-authenticate or try Demo Mode."
+      );
+    }
+    if (res.status === 403) {
+      const text = await res.text().catch(() => "");
+      if (
+        text.includes("challenges.cloudflare.com") ||
+        text.includes("cf-turnstile") ||
+        text.includes("Cloudflare") ||
+        text.includes("Attention Required")
+      ) {
+        throw new ArchersHubCloudflareError();
+      }
+      throw new ArchersHubAuthError(
+        "ArchersHub access forbidden (403). Your session may be expired or lack permissions."
+      );
+    }
+    if (res.status === 429) {
+      throw new ArchersHubRateLimitError();
+    }
+    if (
+      res.redirected &&
+      (res.url.includes("/Login") ||
+        res.url.includes("/StudentLogin") ||
+        res.url.includes("/Account/Login"))
+    ) {
+      throw new ArchersHubAuthError(
+        "ArchersHub session is invalid or expired. Please re-authenticate or try Demo Mode."
+      );
+    }
+    if (res.redirected && res.url.includes("/Error")) {
+      throw new ArchersHubError(
+        `ArchersHub server returned an error while querying "${query}". Please verify the course code or try Demo Mode.`
+      );
+    }
+    if (!res.ok) {
+      throw new ArchersHubError(
+        `ArchersHub returned status ${res.status}: ${res.statusText}`,
+        res.status
+      );
+    }
+    return res;
+  };
+}
+
+export async function loadAcademicTerms(sessionCookie: string) {
+  const fetchApi = createCourseFinderClient(
+    formatSessionCookie(sessionCookie),
+    AbortSignal.timeout(10000),
+    "academic terms"
+  );
+  const response = await fetchApi(ARCHERSHUB_ENDPOINTS.GET_ALL_DROPDOWNS);
+  return parseTerms((await response.json()).SessionDrp);
+}
+
+export class TermSelectionError extends ArchersHubError {}
+
+function cachedCourse(key: string, options: ArchersHubScraperOptions) {
+  if (options.bypassCache) return;
+  const cached = courseCache.get(key);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS)
+    return cached.course;
+}
+
 /**
  * Scrapes a single course offering from ArchersHub
  */
@@ -176,20 +260,10 @@ export async function scrapeCourseFromArchersHub(
     sessionCookie === "DEMO" ||
     process.env.ARCHERSHUB_MOCK_MODE === "true";
 
-  const cacheKey = `${isMock ? "mock" : "live"}:${normalizedCode}`;
-
-  // Check cache unless bypassCache is requested
-  if (!options.bypassCache) {
-    const cached = courseCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-      return {
-        course: cached.course,
-        isCached: true,
-      };
-    }
-  }
-
   if (isMock) {
+    const cacheKey = `mock:${normalizedCode}`;
+    const cached = cachedCourse(cacheKey, options);
+    if (cached) return { course: cached, isCached: true };
     const course = getMockCourse(normalizedCode);
     courseCache.set(cacheKey, { course, timestamp: Date.now() });
     return {
@@ -223,87 +297,41 @@ export async function scrapeCourseFromArchersHub(
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-      const fetchApi = async (url: string, body?: string) => {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: {
-            ...DEFAULT_HEADERS,
-            Cookie: cookieHeader,
-            "X-Requested-With": "XMLHttpRequest",
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body,
-          signal: controller.signal,
-        });
-
-        if (res.status === 401) {
-          throw new ArchersHubAuthError(
-            "ArchersHub session token is invalid or expired. Please re-authenticate or try Demo Mode."
-          );
-        }
-        if (res.status === 403) {
-          const text = await res.text().catch(() => "");
-          if (
-            text.includes("challenges.cloudflare.com") ||
-            text.includes("cf-turnstile") ||
-            text.includes("Cloudflare") ||
-            text.includes("Attention Required")
-          ) {
-            throw new ArchersHubCloudflareError();
-          }
-          throw new ArchersHubAuthError(
-            "ArchersHub access forbidden (403). Your session may be expired or lack permissions."
-          );
-        }
-        if (res.status === 429) {
-          throw new ArchersHubRateLimitError();
-        }
-        if (
-          res.redirected &&
-          (res.url.includes("/Login") ||
-            res.url.includes("/StudentLogin") ||
-            res.url.includes("/Account/Login"))
-        ) {
-          throw new ArchersHubAuthError(
-            "ArchersHub session is invalid or expired. Please re-authenticate or try Demo Mode."
-          );
-        }
-        if (res.redirected && res.url.includes("/Error")) {
-          throw new ArchersHubError(
-            `ArchersHub server returned an error while querying "${normalizedCode}". Please verify the course code or try Demo Mode.`
-          );
-        }
-        if (!res.ok) {
-          throw new ArchersHubError(
-            `ArchersHub returned status ${res.status}: ${res.statusText}`,
-            res.status
-          );
-        }
-        return res;
-      };
+      const fetchApi = createCourseFinderClient(
+        cookieHeader,
+        controller.signal,
+        normalizedCode
+      );
 
       try {
         const ddRes = await fetchApi(ARCHERSHUB_ENDPOINTS.GET_ALL_DROPDOWNS);
         const ddJson = await ddRes.json();
 
         const campusList: RawArchersHubCampus[] = ddJson.CampusDrp || [];
-        const sessionList: RawArchersHubAcademicSession[] =
-          ddJson.SessionDrp || [];
-
         const studentCampus =
           campusList.find((c) => c.IS_STUDENT_CAMPUS === 1) || campusList[0];
-        const currentSession =
-          sessionList.find((s) => s.IS_CURRENT_SESSION === true) ||
-          sessionList[0];
+        if (!studentCampus)
+          throw new ArchersHubError("ArchersHub did not return a campus.");
 
-        if (!studentCampus || !currentSession) {
-          throw new ArchersHubError(
-            "Failed to resolve Campus or Academic Session from ArchersHub dropdown data."
+        const term = resolveTerm(parseTerms(ddJson.SessionDrp), options.termId);
+        if (!term)
+          throw new TermSelectionError(
+            "ArchersHub could not resolve the academic term. Select a term."
+          );
+        if (
+          options.expectedTermId != null &&
+          options.expectedTermId !== term.id
+        ) {
+          throw new TermSelectionError(
+            "The current term changed. Check the new term and try again."
           );
         }
 
         const campusNo = studentCampus.CAMPUSNO;
-        const academicSessionId = currentSession.ACADEMIC_SESSION_ID;
+        const academicSessionId = term.id;
+        const cacheKey = `live:${campusNo}:${term.id}:${normalizedCode}`;
+        const cached = cachedCourse(cacheKey, options);
+        if (cached) return { course: cached, isCached: true };
 
         const clRes = await fetchApi(
           ARCHERSHUB_ENDPOINTS.GET_COURSE_LIST,
@@ -439,7 +467,11 @@ export async function scrapeCourseFromArchersHub(
           }
         );
 
-        const course = buildCourseObject(normalizedCode, finalClasses, false);
+        const course = {
+          ...buildCourseObject(normalizedCode, finalClasses, false),
+          termId: term.id,
+          termName: term.name,
+        };
 
         courseCache.set(cacheKey, { course, timestamp: Date.now() });
 
@@ -457,6 +489,7 @@ export async function scrapeCourseFromArchersHub(
       if (
         err instanceof ArchersHubAuthError ||
         err instanceof ArchersHubCloudflareError ||
+        err instanceof TermSelectionError ||
         err instanceof ArchersHubCourseNotFoundError
       ) {
         throw err;
@@ -489,26 +522,17 @@ export async function scrapeMultipleCoursesFromArchersHub(
   const results: Course[] = [];
 
   for (const code of courseCodes) {
-    try {
-      const { course } = await scrapeCourseFromArchersHub(
-        code,
-        sessionCookie,
-        options
-      );
-      results.push(course);
-
-      // Gentle pause between requests to respect ArchersHub server
-      if (!options.mock && sessionCookie !== "MOCK_SESSION") {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
-    } catch (error) {
-      if (
-        error instanceof ArchersHubAuthError ||
-        error instanceof ArchersHubCloudflareError
-      ) {
-        throw error;
-      }
-      // On individual course error, keep empty or skip so others still load
+    const { course } = await scrapeCourseFromArchersHub(code, sessionCookie, {
+      ...options,
+      expectedTermId: options.expectedTermId ?? results[0]?.termId,
+    });
+    results.push(course);
+    if (
+      !options.mock &&
+      sessionCookie !== "MOCK_SESSION" &&
+      results.length < courseCodes.length
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
     }
   }
 

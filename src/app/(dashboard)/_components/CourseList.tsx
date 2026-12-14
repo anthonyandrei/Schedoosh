@@ -27,6 +27,7 @@ import useBetterMediaQuery from "@/hooks/useBetterMediaQuery";
 import { Course } from "@/lib/definitions";
 import { cn } from "@/lib/utils";
 import { useGlobalStore } from "@/stores/useGlobalStore";
+import type { TermControl } from "./AcademicTermSelect";
 
 interface CourseItemProps {
   course: Course;
@@ -79,9 +80,16 @@ function CourseItem({
             : "outline"
         }
         onClick={() => setActiveCourse(index)}
-        className="w-full justify-between"
+        className="h-auto min-h-10 w-full justify-between py-1"
       >
-        {course.courseCode}{" "}
+        <span className="min-w-0 truncate text-left">
+          {course.courseCode}
+          {course.termName && (
+            <span className="block truncate font-normal text-[10px]">
+              {course.termName}
+            </span>
+          )}
+        </span>
         {selectedRows[course.courseCode] && (
           <Badge
             variant="secondary"
@@ -104,10 +112,12 @@ function CourseItem({
 }
 
 interface CourseListProps {
+  term: TermControl;
   activeCourse: number;
   setActiveCourse: (index: number) => void;
 }
 export default function CourseList({
+  term,
   activeCourse,
   setActiveCourse,
 }: CourseListProps) {
@@ -152,13 +162,34 @@ export default function CourseList({
       return;
     }
 
+    if (term.error) {
+      toast.error(term.error);
+      if (term.authExpired) setSessionModalOpen(true);
+      return;
+    }
     setIsFetching(true);
     try {
-      const { data, error, authExpired, cloudflareBlocked } =
+      const { data, error, authExpired, cloudflareBlocked, termChanged } =
         await fetchMultipleCourses(
           courses.filter((course) => !course.isCustom),
-          sessionCookie
+          sessionCookie,
+          term.options
         );
+
+      const latest = useGlobalStore.getState();
+      if (
+        latest.sessionCookie !== sessionCookie ||
+        latest.termId !== term.termId ||
+        latest.courses !== courses
+      ) {
+        toast.info("The course list or session changed. Try again.");
+        return;
+      }
+      if (termChanged) {
+        term.reload();
+        toast.error(error);
+        return;
+      }
 
       if (authExpired) {
         toast.error("ArchersHub Session Expired", {
@@ -180,9 +211,8 @@ export default function CourseList({
       }
 
       if (!data || error) {
-        toast.error(error || "Something went wrong while fetching...", {
-          description:
-            "The server is facing some issues right now, try again in a bit.",
+        toast.error(error || "Could not update courses.", {
+          description: "Your existing courses are unchanged.",
         });
         return;
       }
@@ -193,7 +223,20 @@ export default function CourseList({
             "ArchersHub may be updating or some courses have no scheduled classes yet.",
         });
       } else {
-        setCourses([...data, ...courses.filter((course) => course.isCustom)]);
+        const updated = new Map(
+          data.map((course) => [course.courseCode, course])
+        );
+        const nextCourses = courses.map(
+          (course) => updated.get(course.courseCode) ?? course
+        );
+        const selectedRows = { ...latest.selectedRows };
+        for (const course of courses) {
+          const replacement = updated.get(course.courseCode);
+          if (replacement && replacement.termId !== course.termId) {
+            delete selectedRows[course.courseCode];
+          }
+        }
+        useGlobalStore.setState({ courses: nextCourses, selectedRows });
 
         toast.success("Successfully updated all courses!", {
           description: "Your courses now display updated ArchersHub data.",
@@ -229,7 +272,9 @@ export default function CourseList({
 
   const courseItems: DropdownItem[] =
     courses?.map((course) => ({
-      name: course.courseCode,
+      name: course.termName
+        ? `${course.courseCode} · ${course.termName}`
+        : course.courseCode,
       onClick: () => {
         setActiveCourse(
           courses.findIndex((c) => c.courseCode === course.courseCode)

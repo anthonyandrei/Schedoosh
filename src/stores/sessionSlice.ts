@@ -1,6 +1,7 @@
 import { Slice } from "./useGlobalStore";
 
 export interface SessionStates {
+  termId: number | null;
   sessionCookie: string;
   idNumber: string;
   isAuthenticated: boolean;
@@ -9,6 +10,7 @@ export interface SessionStates {
 }
 
 export interface SessionActions {
+  setTermId: (termId: number | null) => void;
   setSessionCookie: (cookie: string, isAuthenticated: boolean) => void;
   setIdNumber: (idNumber: string) => void;
   clearSession: () => void;
@@ -19,6 +21,7 @@ export interface SessionActions {
 export type SessionSlice = SessionStates & SessionActions;
 
 const initState: SessionStates = {
+  termId: null,
   sessionCookie: "",
   idNumber: "",
   isAuthenticated: false,
@@ -28,6 +31,7 @@ const initState: SessionStates = {
 
 export const createSessionSlice: Slice<SessionSlice> = (set) => ({
   ...initState,
+  setTermId: (termId) => set({ termId }),
   // isAuthenticated is decided by the caller (a live ArchersHub probe),
   // not re-derived here from cookie shape — cookie names alone can't
   // prove a session is logged in.
@@ -47,6 +51,7 @@ export const createSessionSlice: Slice<SessionSlice> = (set) => ({
   },
   clearSession: () => {
     set({
+      termId: null,
       sessionCookie: "",
       isAuthenticated: false,
       lastAuthenticated: null,
