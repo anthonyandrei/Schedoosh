@@ -6,7 +6,6 @@ export interface SeedStateOptions {
   sessionCookie?: string;
   isAuthenticated?: boolean;
   selectedRows?: Record<string, Record<string, boolean>>;
-  savedSchedules?: unknown[];
   schedules?: unknown[];
   filter?: unknown;
 }
@@ -19,13 +18,13 @@ export async function seedStoreState(page: Page, options: SeedStateOptions) {
       isAuthenticated,
       selectedRows,
       schedules,
-      savedSchedules,
       filter,
     }) => {
-      const parsed: { state: Record<string, unknown>; version: number } = {
-        state: {},
-        version: 4,
-      };
+      const currentState = localStorage.getItem("schedaddle-storage");
+      const parsed = currentState
+        ? JSON.parse(currentState)
+        : { state: {}, version: 4 };
+
       const computedSelectedRows: Record<
         string,
         Record<string, boolean>
@@ -45,7 +44,6 @@ export async function seedStoreState(page: Page, options: SeedStateOptions) {
         ...(courses || selectedRows
           ? { selectedRows: computedSelectedRows }
           : {}),
-        ...(savedSchedules ? { savedSchedules } : {}),
         ...(schedules ? { schedules } : {}),
         ...(filter ? { filter } : {}),
         ...(sessionCookie !== undefined ? { sessionCookie } : {}),
@@ -53,40 +51,45 @@ export async function seedStoreState(page: Page, options: SeedStateOptions) {
       };
 
       const serialized = JSON.stringify(parsed);
+      localStorage.setItem("schedaddle-storage", serialized);
+      localStorage.setItem("global-state", serialized);
 
       // Seed IndexedDB for Zustand persist storage (idb-keyval)
-      await new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open("keyval-store");
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains("keyval")) {
-            db.createObjectStore("keyval");
-          }
-        };
-        req.onsuccess = () => {
-          const db = req.result;
-          const tx = db.transaction("keyval", "readwrite");
-          const store = tx.objectStore("keyval");
-          store.put(serialized, "global-state");
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open("keyval-store");
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains("keyval")) {
+              db.createObjectStore("keyval");
+            }
           };
-          tx.onerror = () => {
-            db.close();
-            reject(tx.error);
+          req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction("keyval", "readwrite");
+            const store = tx.objectStore("keyval");
+            store.put(serialized, "global-state");
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => {
+              db.close();
+              reject(tx.error);
+            };
           };
-        };
-        req.onerror = () => reject(req.error);
-      });
+          req.onerror = () => reject(req.error);
+        });
+      } catch {
+        // Ignore IndexedDB errors if not supported in environment
+      }
     },
     {
       courses: options.courses,
-      sessionCookie: options.sessionCookie,
-      isAuthenticated: options.isAuthenticated,
+      sessionCookie: options.sessionCookie ?? "MOCK_SESSION",
+      isAuthenticated: options.isAuthenticated ?? true,
       selectedRows: options.selectedRows,
       schedules: options.schedules,
-      savedSchedules: options.savedSchedules,
       filter: options.filter,
     }
   );

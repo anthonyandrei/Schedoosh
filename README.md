@@ -10,7 +10,7 @@ Schedoosh builds DLSU class schedules from your course list, with filters for ti
 
 ## Features
 
-- **Course import.** Save Connect to Schedoosh from the ArchersHub dialog. Run it in Course Finder after choosing a campus and academic session. Review sections in the new planner tab, or enter courses manually.
+- **Course import.** Add classes from ArchersHub using your session token (via a 1-click DevTools console snippet), or enter custom courses manually.
 
 - **Course grouping.** Group interchangeable electives (e.g. GESPORT, GETEAMS, GEETHIC) and set how many to pick from the group.
 
@@ -37,7 +37,7 @@ Schedoosh builds DLSU class schedules from your course list, with filters for ti
 
 ## ArchersHub session and data privacy
 
-Sign in only on ArchersHub. The bookmark reads Course Finder controls and sends course data and connection status directly to the new Schedoosh tab. Keep both tabs open. Disconnecting or reloading ends the connection. Your planner data stays in IndexedDB. Upgrading removes previously stored session credentials.
+Your ArchersHub session token is stored only in your device's local storage (IndexedDB) and used to authenticate course searches against ArchersHub. It is never uploaded to external databases or shared with third parties.
 
 ## Bugs and feedback
 

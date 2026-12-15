@@ -22,25 +22,29 @@ export default function Announcement() {
   );
 
   const title = "The ArchersHub Migration Update!";
-  const patchDate = "December 2026";
-  const description =
-    "Connect from Course Finder without sharing your sign-in.";
+  const patchDate = "May 2025 (ArchersHub Update)";
+  const description = `Schedoosh has migrated from MLS to ArchersHub! Check out what's new:\nPatch Date: ${patchDate}`;
 
   const updates = [
     {
-      title: "Save the bookmark",
+      title: "ArchersHub Course Integration",
       description:
-        "Open Connect ArchersHub and drag Connect to Schedoosh to your bookmarks bar.",
+        "Schedoosh now fetches courses directly from ArchersHub! Connect your session in seconds using the 1-click DevTools console copy snippet.",
     },
     {
-      title: "Search in the new tab",
+      title: "Self-Contained & Faster",
       description:
-        "Choose your campus and term in Course Finder, then click the bookmark. Keep Course Finder open while you review sections in the new planner tab.",
+        "Course scraping and parsing now run directly within Schedoosh with zero external backend dependencies and local-first session security.",
     },
     {
-      title: "Plan offline",
+      title: "Zero Data Loss & Smart Manual",
       description:
-        "Your saved schedules stay on this device. You can still enter classes manually or try Demo Mode.",
+        "All your existing saved schedules and custom courses have been seamlessly preserved across store version upgrades.",
+    },
+    {
+      title: "Call for suggestions",
+      description:
+        "If you have any feedback or suggestions, please let us know on GitHub or Reddit DM. Happy scheduling!",
     },
   ];
 

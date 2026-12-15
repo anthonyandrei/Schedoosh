@@ -8,18 +8,18 @@ test.describe("Manual Course Creation Flow", () => {
     const manualPage = new ManualCoursePage(page);
     await manualPage.gotoManual();
 
-    await expect(manualPage.professorInput).toBeVisible();
+    await expect(manualPage.courseCodeInput).toBeVisible();
     await expect(manualPage.sectionInput).toBeVisible();
   });
 
-  test("validates required section when submitting empty form", async ({
+  test("validates required course code when submitting empty form", async ({
     page,
   }) => {
     const manualPage = new ManualCoursePage(page);
     await manualPage.gotoManual();
 
     await manualPage.submit();
-    const errorMsg = page.getByText(/section is required/i);
+    const errorMsg = page.getByText(/required|must be/i);
     await expect(errorMsg.first()).toBeVisible();
   });
 });

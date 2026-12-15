@@ -56,14 +56,13 @@ export const useGlobalStore = create<GlobalStates>()(
     {
       name: "global-state",
       skipHydration: true,
-      partialize: ({ isSessionModalOpen: _open, ...state }) => state,
       storage: createJSONStorage(() => storage),
       onRehydrateStorage: (state) => {
         return () => {
           state.setHasHydrated(true);
         };
       },
-      version: 5,
+      version: 4,
       migrate: (persistedState, version) => {
         if (!persistedState) return persistedState;
 
@@ -141,17 +140,26 @@ export const useGlobalStore = create<GlobalStates>()(
           persistedState.schedules = [];
         }
 
-        const legacy = persistedState as Record<string, unknown>;
-        for (const key of [
-          "sessionCookie",
-          "isAuthenticated",
-          "lastAuthenticated",
-          "isSessionModalOpen",
-          "termId",
-          "id",
-          "idNumber",
-        ])
-          delete legacy[key];
+        if (version < 4) {
+          const state = persistedState as Record<string, unknown>;
+          if (hasOwnProp(state, "id") && typeof state.id === "string") {
+            state.idNumber = state.id;
+          } else if (!hasOwnProp(state, "idNumber")) {
+            state.idNumber = "";
+          }
+          if (!hasOwnProp(state, "sessionCookie")) {
+            state.sessionCookie = "";
+          }
+          if (!hasOwnProp(state, "isAuthenticated")) {
+            state.isAuthenticated = false;
+          }
+          if (!hasOwnProp(state, "lastAuthenticated")) {
+            state.lastAuthenticated = null;
+          }
+          if (!hasOwnProp(state, "isSessionModalOpen")) {
+            state.isSessionModalOpen = false;
+          }
+        }
 
         return persistedState;
       },

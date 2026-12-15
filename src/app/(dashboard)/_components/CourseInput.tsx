@@ -13,14 +13,9 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
 import { useShallow } from "zustand/react/shallow";
+import { fetchCourse } from "@/actions/course";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -31,9 +26,6 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import Dropdown, { DropdownItem } from "@/components/wrappers/Dropdown";
-import { useFinder } from "@/lib/archershub/connection";
-import type { Course } from "@/lib/definitions";
-import { formatProfessorName, formatTime } from "@/lib/utils";
 import { useGlobalStore } from "@/stores/useGlobalStore";
 import type { TermControl } from "./AcademicTermSelect";
 
@@ -51,27 +43,25 @@ interface CourseInputProps {
 }
 
 const CourseInput = ({ term, setActiveCourse }: CourseInputProps) => {
-  const { connection } = term;
-  const { setSessionModalOpen, addCourse, courses } = useGlobalStore(
+  const {
+    sessionCookie,
+    isAuthenticated,
+    setSessionModalOpen,
+    addCourse,
+    courses,
+  } = useGlobalStore(
     useShallow((state) => ({
+      sessionCookie: state.sessionCookie,
+      isAuthenticated: state.isAuthenticated,
       setSessionModalOpen: state.setSessionModalOpen,
       addCourse: state.addCourse,
       courses: state.courses,
     }))
   );
-  const isDemoMode = !!connection && !connection.context;
-  const [review, setReview] = useState<{
-    course: Course;
-    source: typeof connection;
-    list: Course[];
-  }>();
-  function add(course: Course) {
-    setActiveCourse(courses.length);
-    addCourse(course);
-    form.reset();
-    setReview(undefined);
-    toast.success(`Course ${course.courseCode} added`);
-  }
+  const isDemoMode =
+    isAuthenticated &&
+    (sessionCookie === "MOCK_SESSION" || sessionCookie === "DEMO");
+
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -81,7 +71,7 @@ const CourseInput = ({ term, setActiveCourse }: CourseInputProps) => {
   });
 
   const handleFetch = async (courseCode: string) => {
-    if (!connection) {
+    if (!isAuthenticated && !sessionCookie) {
       toast.error("You haven't connected ArchersHub yet.", {
         description:
           "Connect your ArchersHub session using the button on the top right or below.",
@@ -90,6 +80,11 @@ const CourseInput = ({ term, setActiveCourse }: CourseInputProps) => {
       return;
     }
 
+    if (term.error) {
+      toast.error(term.error);
+      if (term.authExpired) setSessionModalOpen(true);
+      return;
+    }
     if (term.outdated) {
       toast.error("Update existing courses to the selected term first.");
       return;
@@ -102,24 +97,123 @@ const CourseInput = ({ term, setActiveCourse }: CourseInputProps) => {
       return;
     }
 
-    const course = await connection.lookup(courseCode);
-    if (
-      useFinder.getState().connection !== connection ||
-      useGlobalStore.getState().courses !== courses
-    )
-      return toast.info("The course list or connection changed. Try again.");
-    if (isDemoMode) add(course);
-    else setReview({ course, source: connection, list: courses });
+    try {
+      const { data, error, authExpired, cloudflareBlocked, termChanged } =
+        await fetchCourse(courseCode, sessionCookie, term.options);
+
+      const latest = useGlobalStore.getState();
+      if (
+        latest.sessionCookie !== sessionCookie ||
+        latest.termId !== term.termId ||
+        latest.courses !== courses
+      ) {
+        toast.info("The course list or session changed. Try again.");
+        return;
+      }
+      if (termChanged) {
+        term.reload();
+        toast.error(error);
+        return;
+      }
+
+      if (authExpired) {
+        toast.error("ArchersHub Session Expired", {
+          description:
+            error ||
+            "Please reconnect your session cookie or activate Demo Mode to fetch courses.",
+          duration: 6000,
+        });
+        setSessionModalOpen(true);
+        return;
+      }
+
+      if (cloudflareBlocked) {
+        toast.error("ArchersHub Bot Protection Active", {
+          description:
+            "ArchersHub Cloudflare protection blocked direct scraping. You can activate Demo Mode or add courses manually.",
+          duration: 7000,
+          action: {
+            label: "Try Demo Mode",
+            onClick: () => {
+              useGlobalStore.getState().setSessionCookie("MOCK_SESSION", true);
+              toast.success("Demo Mode Activated!");
+            },
+          },
+        });
+        return;
+      }
+
+      if (!data || error) {
+        toast.error(error || "Something went wrong while fetching...", {
+          description:
+            "Please check the course code, try Demo Mode, or add as a custom course.",
+        });
+        return;
+      }
+
+      const { newCourse, isCached } = data;
+
+      if (newCourse.classes.length === 0) {
+        toast.warning("No classes found...", {
+          description:
+            "No classes were found for that course, maybe no classes have been scheduled yet on ArchersHub.",
+        });
+        return;
+      }
+
+      if (isCached) {
+        toast.info(
+          isDemoMode
+            ? `Loaded simulated ${courseCode} from cache`
+            : `Loaded ${courseCode} from cache`,
+          {
+            description: "Course was added using recent cache.",
+          }
+        );
+      } else {
+        toast.success(
+          isDemoMode
+            ? `Simulated course ${courseCode} added (Demo Mode)`
+            : `Course ${courseCode} added successfully from ArchersHub!`
+        );
+      }
+
+      setActiveCourse(courses.length);
+      addCourse(newCourse);
+      form.reset();
+    } catch (error) {
+      if (error instanceof Error) {
+        if (
+          error.message.includes("unexpected response") ||
+          error.message.includes("429")
+        ) {
+          toast.warning("Slow down!", {
+            description:
+              "You're making too many requests too quickly. Please wait a bit before adding more.",
+          });
+        } else if (error.message.includes("fetch failed")) {
+          toast.error("Something went wrong while fetching...", {
+            description:
+              "ArchersHub or the server may be facing issues right now, try again in a bit.",
+          });
+        } else {
+          toast.error("Something unexpected happened...", {
+            description: error.message || "An unexpected error occurred.",
+          });
+        }
+      }
+    }
   };
+
   const addArchersHubCourse = async (values: z.infer<typeof formSchema>) => {
-    if (isFetching) return;
     setIsFetching(true);
     try {
       await handleFetch(values.courseCode.toUpperCase());
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Course search failed."
-      );
+    } catch (_error) {
+      toast.error("Something went wrong while fetching...", {
+        description:
+          "The server is facing some issues right now, try again in a bit.",
+      });
     } finally {
       setIsFetching(false);
     }
@@ -206,56 +300,6 @@ const CourseInput = ({ term, setActiveCourse }: CourseInputProps) => {
           </Button>
         </Dropdown>
       </form>
-      <Dialog
-        open={
-          !!review && review.source === connection && review.list === courses
-        }
-        onOpenChange={(open) => {
-          if (!open) setReview(undefined);
-        }}
-      >
-        <DialogContent>
-          <DialogTitle>Review {review?.course.courseCode}</DialogTitle>
-          <DialogDescription>
-            Adding sections to your planner does not enroll you.
-          </DialogDescription>
-          <div className="max-h-[55vh] space-y-3 overflow-y-auto text-sm">
-            {review?.course.classes.map((c) => (
-              <article key={c.code} className="border-b pb-2">
-                <strong>
-                  {c.section} · {c.variant}
-                </strong>
-                <p>
-                  {formatProfessorName(c.professor) || "Instructor unassigned"}{" "}
-                  · {c.type} · {c.units ?? "?"} units · {c.enrolled}/
-                  {c.enrollCap} enrolled
-                </p>
-                {c.schedules.length
-                  ? c.schedules.map((m) => (
-                      <p key={`${m.day}-${m.start}-${m.end}`}>
-                        {m.day} {formatTime(m.start)}–{formatTime(m.end)} ·{" "}
-                        {m.room || "Room unassigned"}
-                      </p>
-                    ))
-                  : "Schedule unassigned"}
-                <p>{c.remarks}</p>
-              </article>
-            ))}
-          </div>
-          <Button
-            onClick={() => {
-              if (
-                review &&
-                review.source === useFinder.getState().connection &&
-                review.list === useGlobalStore.getState().courses
-              )
-                add(review.course);
-            }}
-          >
-            Add to planner
-          </Button>
-        </DialogContent>
-      </Dialog>
     </Form>
   );
 };
