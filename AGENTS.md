@@ -24,3 +24,19 @@
 - PR #3 (`fix/custom-class-form-archershub-fields`) open on `anthonyandrei/Schedoosh`.
 - Pending: rotate ArchersHub session cookie; Google Calendar RRULE export verification; icon-only button `aria-label` accessibility pass.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues on anthonyandrei/Schedoosh.
+See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default Matt Pocock triage labels.
+See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context repository with a root glossary and ADRs.
+See `docs/agents/domain.md`.
